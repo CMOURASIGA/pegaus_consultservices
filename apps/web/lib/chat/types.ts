@@ -11,6 +11,8 @@ export type ChatMessage = {
   content: string
   createdAt: string
   correlationId?: string
+  provider?: string
+  model?: string
   attachments?: ChatAttachment[]
   liveInformation?: { capability: string; provider: string; sourceName: string; sourceUrl: string; observedAt: string; retrievedAt: string; validUntil?: string }[]
 }
@@ -33,6 +35,8 @@ export type SendChatResult = {
   correlationId: string
   provider: string
   model: string
+  usage?: import('@pegasus/core').Usage
+  fallbackUsed?: boolean
   memory: { action: 'persist' | 'discard'; memoryId?: string; reason?: string }
 }
 
