@@ -17,7 +17,8 @@ export function createCapabilityRouting(options: { selector?: CapabilitySelector
   const adapter = config.PEGASUS_AI_PROVIDER === 'openai' ? new OpenAiProvider(config.OPENAI_API_KEY, 240) : new FakeAiProvider('pegasus-fake', { type: 'success', content: '{"status":"none"}' })
   const gateway = config.PEGASUS_AI_PROVIDER === 'gateway' && !options.selector ? gatewayRuntime(undefined, 400) : undefined
   const selector = options.selector ?? new ModelCapabilitySelector(new AiRouter(gateway ? { ...gateway.router, timeoutMs: Math.min(gateway.router.timeoutMs, 10_000) } : routerConfig, gateway ? [gateway.adapter] : [adapter], observer), config.PEGASUS_AI_PROVIDER === 'openai')
+  const contextSafeSelector: CapabilitySelectorPort = gateway && !config.PEGASUS_GATEWAY_ALLOW_CONTEXT ? { select(input) { return selector.select({ ...input, workingContext: undefined }) } } : selector
   const registry = new CapabilityRegistry().register({ descriptor: weatherCapability, provider: options.weatherProvider ?? new OpenMeteoWeatherProvider(), validateInput: isWeatherInput, validateOutput: isWeatherEvidence })
   const audit = options.audit ?? { async record(event) { logger.info(event.type, { correlationId: event.correlationId, ...event.metadata }) } }
-  return new CapabilityRouter(registry, selector, audit)
+  return new CapabilityRouter(registry, contextSafeSelector, audit)
 }
