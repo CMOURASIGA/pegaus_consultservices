@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { useRouter } from 'next/navigation'
 import { AGENTS, AGENT_STRIP, HERO, type AgentId } from './workspace-assets'
 import { useModelCatalog, billingLabel } from './workspace-catalog'
 import type { ChatConversation } from '../../lib/chat/types'
@@ -12,7 +13,7 @@ type HomeContext = {
   taskError: boolean
   memoryError: boolean
 }
-type View = 'home' | 'agents' | 'models' | 'development' | 'tasks' | 'integrations' | 'reports' | 'settings'
+export type View = 'chat' | 'memory' | 'files' | 'voice' | 'security' | 'home' | 'agents' | 'models' | 'development' | 'tasks' | 'integrations' | 'reports' | 'settings'
 const navigation: { id: View; label: string; icon: string }[] = [
   {id:'home',label:'Início',icon:'home'}, {id:'agents',label:'Agentes',icon:'agents'},
   {id:'models',label:'Modelos de IA',icon:'layers'}, {id:'development',label:'Desenvolvimento',icon:'code'},
@@ -35,22 +36,32 @@ function chatHref(agent:AgentId='core', model?:string) {
   if (model) params.set('model',model)
   return '/app/chat?'+params.toString()
 }
-export function WorkspaceHome({displayName, context, conversations, theme, onToggleTheme, online, conversationId}: {
-  displayName:string; context:HomeContext; conversations:ChatConversation[]; theme:'light'|'dark'; onToggleTheme:()=>void; online:boolean; conversationId?:string
+export function WorkspaceHome({displayName, context, conversations, theme, onToggleTheme, online, conversationId, local}: {
+  displayName:string; context:HomeContext; conversations:ChatConversation[]; theme:'light'|'dark'; onToggleTheme:()=>void; online:boolean; conversationId?:string; local?: {view:View; catalog:import('./workspace-catalog').Catalog; content?:ReactNode}
 }) {
-  const [view,setView]=useState<View>('home')
+  const [internalView,setView]=useState<View>('home')
+  const router=useRouter()
+  const view=local?.view ?? internalView
+  const linkTo=(path:string)=>{
+    if(!local) return path
+    const [pathname,query]=path.split('?')
+    const params=new URLSearchParams(query)
+    const routes:Record<string,View>={'/app/chat':'chat','/app/voice':'voice','/memory':'memory','/knowledge':'files','/security/mfa':'security','/sessions':'security'}
+    params.set('view',routes[pathname] ?? 'home')
+    return '/local?'+params.toString()
+  }
   const [mobile,setMobile]=useState(false)
   const [search,setSearch]=useState('')
-  const {data,error,refresh}=useModelCatalog()
+  const {data,error,refresh}=useModelCatalog(local?.catalog)
   const models=data?.models ?? []
   const mode=data?.mode === 'gateway' ? 'Gateway local' : data?.mode === 'openai' ? 'OpenAI · API paga' : data?.mode === 'fake' ? 'Simulação' : 'Não confirmado'
   const query=search.trim().toLocaleLowerCase('pt-BR')
   const visibleAgents=AGENTS.filter(a=>!query || (a.name+' '+a.role+' '+a.description).toLocaleLowerCase('pt-BR').includes(query))
   const visibleModels=models.filter(m=>!query || (m.id+' '+m.provider).toLocaleLowerCase('pt-BR').includes(query))
-  const go=(id:View)=>{setView(id);setMobile(false);setSearch('')}
+  const go=(id:View)=>{if(local) router.push('/local?view='+id); else setView(id);setMobile(false);setSearch('')}
   const voiceHref=conversationId ? '/app/voice?conversation='+encodeURIComponent(conversationId) : '/app/voice'
-  const agentCards=<div className="pw-agents">{visibleAgents.map(a=><Link className="pw-agent" key={a.id} href={chatHref(a.id)}><AgentAvatar agent={a.id}/><div><strong>{a.name}</strong><small>{a.role}</small><p>{a.description}</p></div></Link>)}{!visibleAgents.length && <p>Nenhum agente encontrado.</p>}</div>
-  const modelCards=<div className="pw-models">{visibleModels.map(m=><Link className="pw-model" key={m.id} href={chatHref('core',m.id)}><WorkspaceIcon name="layers"/><strong>{m.id}</strong><small>{m.provider}</small><span className={'pw-tag '+(m.billing==='paid'?'warning':'')}>{billingLabel(m.billing)}</span></Link>)}{!visibleModels.length && <p>{error || (!data?'Consultando configuração...':query?'Nenhum modelo encontrado.':'Nenhum modelo autorizado. Configure o gateway no servidor.')}</p>}</div>
+  const agentCards=<div className="pw-agents">{visibleAgents.map(a=><Link className="pw-agent" key={a.id} href={linkTo(chatHref(a.id))}><AgentAvatar agent={a.id}/><div><strong>{a.name}</strong><small>{a.role}</small><p>{a.description}</p></div></Link>)}{!visibleAgents.length && <p>Nenhum agente encontrado.</p>}</div>
+  const modelCards=<div className="pw-models">{visibleModels.map(m=><Link className="pw-model" key={m.id} href={linkTo(chatHref('core',m.id))}><WorkspaceIcon name="layers"/><strong>{m.id}</strong><small>{m.provider}</small><span className={'pw-tag '+(m.billing==='paid'?'warning':'')}>{billingLabel(m.billing)}</span></Link>)}{!visibleModels.length && <p>{error || (!data?'Consultando configuração...':query?'Nenhum modelo encontrado.':'Nenhum modelo autorizado. Configure o gateway no servidor.')}</p>}</div>
   const usage=<><div className="pw-number">{data?.usage && data.usage.responses>0 ? data.usage.tokens.toLocaleString('pt-BR') : '—'} <small>tokens medidos</small></div><p>{data?.usage ? data.usage.responses+' respostas com medição no mês UTC. '+data.usage.unknown+' sem medição.' : 'Consumo ainda não consultado.'}</p><p className="pw-muted">Cotas externas e chamadas auxiliares não incluídas. {data?.usage?.truncated?'Amostra limitada a 1.000 respostas.':''}</p>{data?.usage?.byModel.map(item=><div className="pw-row" key={item.model}><span>{item.model}</span><b>{item.tokens.toLocaleString('pt-BR')}</b></div>)}</>
   const taskRows=context.taskError?<p>Não foi possível carregar as tarefas.</p>:context.tasks.length?context.tasks.map(t=><div className="pw-row" key={t.id}><div><b>{t.title}</b><small>{t.detail}</small></div><span className="pw-tag">{t.label}</span></div>):<p>Nenhuma tarefa aberta registrada.</p>
   return <div className={'pw-shell '+(theme==='dark'?'pw-dark':'')}>
@@ -60,40 +71,40 @@ export function WorkspaceHome({displayName, context, conversations, theme, onTog
       <div className="pw-product"><strong>Pegasus</strong><small>Seu workspace de IA</small></div>
       <nav aria-label="Workspace">
         <button className={view==='home'?'selected':''} onClick={()=>go('home')}><WorkspaceIcon name="home"/>Início</button>
-        <Link href="/app/chat"><WorkspaceIcon name="chat"/>Conversas</Link>
+        <Link href={linkTo("/app/chat")}><WorkspaceIcon name="chat"/>Conversas</Link>
         {navigation.slice(1,4).map(n=><button key={n.id} className={view===n.id?'selected':''} onClick={()=>go(n.id)}><WorkspaceIcon name={n.icon}/>{n.label}</button>)}
-        <Link href="/memory"><WorkspaceIcon name="memory"/>Memória</Link>
+        <Link href={linkTo("/memory")}><WorkspaceIcon name="memory"/>Memória</Link>
         <button className={view==='tasks'?'selected':''} onClick={()=>go('tasks')}><WorkspaceIcon name="check"/>Tarefas</button>
-        <Link href="/knowledge"><WorkspaceIcon name="folder"/>Arquivos</Link>
+        <Link href={linkTo("/knowledge")}><WorkspaceIcon name="folder"/>Arquivos</Link>
         <button className={view==='integrations'?'selected':''} onClick={()=>go('integrations')}><WorkspaceIcon name="link"/>Integrações</button>
-        <Link href="/security/mfa"><WorkspaceIcon name="shield"/>Segurança</Link>
+        <Link href={linkTo("/security/mfa")}><WorkspaceIcon name="shield"/>Segurança</Link>
         {navigation.slice(-2).map(n=><button key={n.id} className={view===n.id?'selected':''} onClick={()=>go(n.id)}><WorkspaceIcon name={n.icon}/>{n.label}</button>)}
       </nav>
-      <div className="pw-profile"><AgentAvatar/><div><b>{displayName}</b><small>Workspace pessoal</small></div></div>
+      <div className="pw-profile"><AgentAvatar/><div><b>{displayName}</b><small>{local?'LocalStorage · teste':'Workspace pessoal'}</small></div></div>
     </aside>
     <main className="pw-main">
       <header className="pw-top"><button className="pw-mobile" aria-label="Abrir menu" onClick={()=>setMobile(true)}><WorkspaceIcon name="menu"/></button><div className="pw-title"><b>Pegasus</b><small>by Consult Services</small></div>
         <label className="pw-search"><WorkspaceIcon name="search"/><input aria-label="Buscar agentes e modelos" placeholder="Buscar agentes e modelos..." value={search} onChange={e=>setSearch(e.target.value)}/></label>
-        <button aria-label="Alternar tema" onClick={onToggleTheme}><WorkspaceIcon name="sun"/></button><form action="/auth/logout" method="post"><button type="submit">Sair</button></form>
+        <button aria-label="Alternar tema" onClick={onToggleTheme}><WorkspaceIcon name="sun"/></button>{local?<span className="pw-tag warning">Modo local · sem login</span>:<form action="/auth/logout" method="post"><button type="submit">Sair</button></form>}
       </header>
       <div className="pw-content">
-        {view==='home' && !query ? <div className="pw-dashboard">
+        {local?.content && !query ? <div className="pw-page">{local.content}</div> : view==='home' && !query ? <div className="pw-dashboard">
           <div className="pw-stack">
-            <section className="pw-hero"><div className="pw-hero-image" aria-hidden="true" style={{backgroundImage:'url('+HERO+')'}}/><div className="pw-hero-copy"><h1>Olá, {displayName.split(' ')[0]}!</h1><p>Seu assistente pessoal para conversar, planejar, analisar e desenvolver com diferentes modelos de IA.</p><form className="pw-home-command" action="/app/chat" method="get">{conversationId && <input type="hidden" name="conversation" value={conversationId}/>}<input name="message" aria-label="Pergunte ao Pegasus" maxLength={4000} placeholder="Pergunte ou peça algo ao Pegasus..." required disabled={!online}/><button type="submit" disabled={!online}>Enviar</button></form><div className="pw-hero-actions"><Link href={chatHref()}><WorkspaceIcon name="chat"/>Conversar</Link><Link href={chatHref('builder')}><WorkspaceIcon name="code"/>Desenvolver</Link><Link href={chatHref('research')}><WorkspaceIcon name="search"/>Pesquisar</Link><Link href={chatHref('planner')}><WorkspaceIcon name="check"/>Planejar</Link></div></div></section>
+            <section className="pw-hero"><div className="pw-hero-image" aria-hidden="true" style={{backgroundImage:'url('+HERO+')'}}/><div className="pw-hero-copy"><h1>Olá, {displayName.split(' ')[0]}!</h1><p>Seu assistente pessoal para conversar, planejar, analisar e desenvolver com diferentes modelos de IA.</p><form className="pw-home-command" action={local?"/local":"/app/chat"} method="get">{local && <input type="hidden" name="view" value="chat"/>}{conversationId && <input type="hidden" name="conversation" value={conversationId}/>}<input name="message" aria-label="Pergunte ao Pegasus" maxLength={4000} placeholder="Pergunte ou peça algo ao Pegasus..." required disabled={!online}/><button type="submit" disabled={!online}>Enviar</button></form><div className="pw-hero-actions"><Link href={linkTo(chatHref())}><WorkspaceIcon name="chat"/>Conversar</Link><Link href={linkTo(chatHref('builder'))}><WorkspaceIcon name="code"/>Desenvolver</Link><Link href={linkTo(chatHref('research'))}><WorkspaceIcon name="search"/>Pesquisar</Link><Link href={linkTo(chatHref('planner'))}><WorkspaceIcon name="check"/>Planejar</Link></div></div></section>
             <section className="pw-panel"><div className="pw-heading"><h2><WorkspaceIcon name="agents"/>Agentes do Pegasus</h2><button className="pw-link" onClick={()=>go('agents')}>Ver agentes <WorkspaceIcon name="arrow"/></button></div>{agentCards}</section>
             <section className="pw-panel"><div className="pw-heading"><h2><WorkspaceIcon name="layers"/>Modelos de IA</h2><button className="pw-link" onClick={()=>go('models')}>Ver catálogo <WorkspaceIcon name="arrow"/></button></div>{modelCards}</section>
-            <div className="pw-split"><section className="pw-panel"><div className="pw-heading"><h2>Conversas recentes</h2><Link className="pw-link" href="/app/chat">Abrir histórico</Link></div>{conversations.slice(0,4).map(c=><Link className="pw-row" key={c.id} href={'/app/chat?conversation='+encodeURIComponent(c.id)}>{c.title || 'Conversa sem título'}<WorkspaceIcon name="arrow"/></Link>)}{!conversations.length && <p>Inicie sua primeira conversa.</p>}</section><section className="pw-panel"><div className="pw-heading"><h2>Ações rápidas</h2></div><div className="pw-quick"><Link href={chatHref()}><WorkspaceIcon name="chat"/>Nova conversa</Link><Link href={chatHref('builder')}><WorkspaceIcon name="code"/>Analisar código</Link><Link href="/knowledge"><WorkspaceIcon name="folder"/>Documentos</Link><Link href="/memory"><WorkspaceIcon name="memory"/>Memória</Link><button onClick={()=>go('tasks')}><WorkspaceIcon name="check"/>Pendências</button><button onClick={()=>go('models')}><WorkspaceIcon name="layers"/>Escolher LLM</button></div></section></div>
-            <section className="pw-panel"><div className="pw-heading"><h2>Contexto pessoal</h2><Link className="pw-link" href="/memory">Ver memória</Link></div>{context.memoryError?<p>Memória indisponível.</p>:context.memories.length?context.memories.map(m=><div className="pw-row" key={m.id}><div><b>{m.content}</b><small>{m.provenance}</small></div></div>):<p>Nenhuma memória recente registrada.</p>}</section>
+            <div className="pw-split"><section className="pw-panel"><div className="pw-heading"><h2>Conversas recentes</h2><Link className="pw-link" href={linkTo("/app/chat")}>Abrir histórico</Link></div>{conversations.slice(0,4).map(c=><Link className="pw-row" key={c.id} href={linkTo('/app/chat?conversation='+encodeURIComponent(c.id))}>{c.title || 'Conversa sem título'}<WorkspaceIcon name="arrow"/></Link>)}{!conversations.length && <p>Inicie sua primeira conversa.</p>}</section><section className="pw-panel"><div className="pw-heading"><h2>Ações rápidas</h2></div><div className="pw-quick"><Link href={linkTo(chatHref())}><WorkspaceIcon name="chat"/>Nova conversa</Link><Link href={linkTo(chatHref('builder'))}><WorkspaceIcon name="code"/>Analisar código</Link><Link href={linkTo("/knowledge")}><WorkspaceIcon name="folder"/>Documentos</Link><Link href={linkTo("/memory")}><WorkspaceIcon name="memory"/>Memória</Link><button onClick={()=>go('tasks')}><WorkspaceIcon name="check"/>Pendências</button><button onClick={()=>go('models')}><WorkspaceIcon name="layers"/>Escolher LLM</button></div></section></div>
+            <section className="pw-panel"><div className="pw-heading"><h2>Contexto pessoal</h2><Link className="pw-link" href={linkTo("/memory")}>Ver memória</Link></div>{context.memoryError?<p>Memória indisponível.</p>:context.memories.length?context.memories.map(m=><div className="pw-row" key={m.id}><div><b>{m.content}</b><small>{m.provenance}</small></div></div>):<p>Nenhuma memória recente registrada.</p>}</section>
           </div>
-          <aside className="pw-stack"><section className="pw-panel"><div className="pw-heading"><h2><WorkspaceIcon name="chart"/>Uso de modelos</h2></div>{usage}</section><section className="pw-panel"><div className="pw-heading"><h2><WorkspaceIcon name="shield"/>Status do sistema</h2></div><div className="pw-row"><span>Navegador</span><span className="pw-tag">{online?'Online':'Offline'}</span></div><div className="pw-row"><span>Modo de IA</span><b>{mode}</b></div><div className="pw-row"><span>Modelos cadastrados</span><b>{data?models.length:'—'}</b></div><div className="pw-row"><span>Fallback pago</span><span className="pw-tag">{data?data.paidAllowed?'Modo pago':'Bloqueado':'Não confirmado'}</span></div>{error && <p>{error}</p>}</section><section className="pw-panel"><div className="pw-heading"><h2><WorkspaceIcon name="mic"/>Assistente por voz</h2></div><div className="pw-wave" aria-hidden="true">{[8,14,24,36,21,40,30,14,26,35,19,11].map((h,i)=><i key={i} style={{height:h}}/>)}</div>{data?.mode==='gateway'?<p>Transcrição paga bloqueada neste modo.</p>:<Link className="pw-primary" href={voiceHref}>Falar com Pegasus</Link>}</section><section className="pw-panel"><div className="pw-heading"><h2>Pendências</h2></div>{context.importantNow.map(item=><div className="pw-row" key={item.id}><div><b>{item.title}</b><small>{item.detail}</small></div><span className="pw-tag warning">{item.label}</span></div>)}{taskRows}</section></aside>
+          <aside className="pw-stack"><section className="pw-panel"><div className="pw-heading"><h2><WorkspaceIcon name="chart"/>Uso de modelos</h2></div>{usage}</section><section className="pw-panel"><div className="pw-heading"><h2><WorkspaceIcon name="shield"/>Status do sistema</h2></div><div className="pw-row"><span>Navegador</span><span className="pw-tag">{online?'Online':'Offline'}</span></div><div className="pw-row"><span>Modo de IA</span><b>{mode}</b></div><div className="pw-row"><span>Modelos cadastrados</span><b>{data?models.length:'—'}</b></div><div className="pw-row"><span>Fallback pago</span><span className="pw-tag">{data?data.paidAllowed?'Modo pago':'Bloqueado':'Não confirmado'}</span></div>{error && <p>{error}</p>}</section><section className="pw-panel"><div className="pw-heading"><h2><WorkspaceIcon name="mic"/>Assistente por voz</h2></div><div className="pw-wave" aria-hidden="true">{[8,14,24,36,21,40,30,14,26,35,19,11].map((h,i)=><i key={i} style={{height:h}}/>)}</div>{data?.mode==='gateway'?<p>Transcrição paga bloqueada neste modo.</p>:<Link className="pw-primary" href={linkTo(voiceHref)}>Falar com Pegasus</Link>}</section><section className="pw-panel"><div className="pw-heading"><h2>Pendências</h2></div>{context.importantNow.map(item=><div className="pw-row" key={item.id}><div><b>{item.title}</b><small>{item.detail}</small></div><span className="pw-tag warning">{item.label}</span></div>)}{taskRows}</section></aside>
         </div> : <div className="pw-page">
           <div className="pw-heading"><h1>{query?'Resultados da busca':navigation.find(n=>n.id===view)?.label}</h1><button className="pw-link" onClick={()=>go('home')}>Voltar ao início</button></div>
           {(view==='agents'||query) && <section className="pw-panel"><h2>Especialidades</h2><p>Os perfis orientam a resposta do mesmo Pegasus e não ampliam permissões.</p>{agentCards}</section>}
           {(view==='models'||query) && <section className="pw-panel"><div className="pw-heading"><h2>Catálogo autorizado</h2><button onClick={refresh}>Atualizar</button></div><p>{mode}. A disponibilidade e as cotas reais dependem do provedor. {data?.mode==='gateway'?'Somente IDs declarados gratuitos são roteados.':''}</p>{modelCards}</section>}
-          {!query && view==='development' && <section className="pw-panel"><h2>Workspace de desenvolvimento</h2><div className="pw-dev-flow">{AGENTS.filter(a=>['planner','builder','reviewer','guard'].includes(a.id)).map(a=><Link className="pw-agent" key={a.id} href={chatHref(a.id)}><AgentAvatar agent={a.id}/><b>{a.name}</b><p>{a.description}</p></Link>)}</div><p>Use conversas para elaborar código, planos e revisões. Acesso ao sistema de arquivos, Git e terminal depende da homologação do Device Agent e não está habilitado aqui.</p><Link className="pw-primary" href={chatHref('builder')}>Abrir Builder</Link></section>}
-          {!query && view==='tasks' && <section className="pw-panel"><h2>Pendências existentes</h2>{taskRows}<Link className="pw-primary" href={chatHref('planner')}>Planejar com Pegasus</Link></section>}
+          {!query && view==='development' && <section className="pw-panel"><h2>Workspace de desenvolvimento</h2><div className="pw-dev-flow">{AGENTS.filter(a=>['planner','builder','reviewer','guard'].includes(a.id)).map(a=><Link className="pw-agent" key={a.id} href={linkTo(chatHref(a.id))}><AgentAvatar agent={a.id}/><b>{a.name}</b><p>{a.description}</p></Link>)}</div><p>Use conversas para elaborar código, planos e revisões. Acesso ao sistema de arquivos, Git e terminal depende da homologação do Device Agent e não está habilitado aqui.</p><Link className="pw-primary" href={linkTo(chatHref('builder'))}>Abrir Builder</Link></section>}
+          {!query && view==='tasks' && <section className="pw-panel"><h2>Pendências existentes</h2>{taskRows}<Link className="pw-primary" href={linkTo(chatHref('planner'))}>Planejar com Pegasus</Link></section>}
           {!query && view==='reports' && <section className="pw-panel"><h2>Consumo registrado</h2>{usage}<button onClick={refresh}>Atualizar dados</button></section>}
-          {!query && (view==='settings'||view==='integrations') && <section className="pw-panel"><h2>Configuração operacional</h2><div className="pw-row"><b>Modo de IA</b><span>{mode}</span></div><div className="pw-row"><b>Credenciais e gateway</b><span>Configuração exclusiva no servidor</span></div><div className="pw-row"><b>Aparência</b><button onClick={onToggleTheme}>Alternar tema</button></div><div className="pw-row"><Link href="/sessions">Gerenciar sessões</Link><Link href="/security/mfa">Autenticação</Link></div><p>O catálogo é consultado sem expor chaves. Os modelos externos podem processar dados fora do computador.</p></section>}
+          {!query && (view==='settings'||view==='integrations') && <section className="pw-panel"><h2>Configuração operacional</h2><div className="pw-row"><b>Modo de IA</b><span>{mode}</span></div><div className="pw-row"><b>Credenciais e gateway</b><span>Configuração exclusiva no servidor</span></div><div className="pw-row"><b>Aparência</b><button onClick={onToggleTheme}>Alternar tema</button></div><div className="pw-row"><Link href={linkTo("/sessions")}>Gerenciar sessões</Link><Link href={linkTo("/security/mfa")}>Autenticação</Link></div><p>O catálogo é consultado sem expor chaves. Os modelos externos podem processar dados fora do computador.</p></section>}
         </div>}
       </div>
     </main>
