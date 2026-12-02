@@ -19,3 +19,24 @@
 .pw-hero .pw-hero-image-hd{width:30%;min-width:140px;background-position:left center;background-size:contain;background-color:#06254c;mask-image:linear-gradient(90deg,#000 88%,transparent)}
 @media(max-width:1450px){.pw-hero .pw-hero-image-hd{width:32%}.pw-agent .pw-avatar-hd{max-height:190px}}
 @media(max-width:760px){.pw-hero .pw-hero-image-hd{min-width:95px;width:30%;background-position:center}.pw-agent .pw-avatar-hd{max-height:180px}}
+
+/* Retractable desktop navigation. Mobile drawer is independent of desktop preference. */
+.pw-brand-compact,.pw-shell .pw-drawer-close{display:none}
+.pw-shell .pw-desktop-toggle{display:inline-flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;padding:8px}
+.pw-sidebar{scrollbar-width:thin;scrollbar-color:#6586a5 transparent}
+.pw-sidebar nav a,.pw-sidebar nav button{min-height:42px;flex-shrink:0}
+.pw-nav-label{min-width:0}
+@media(min-width:761px){
+  .pw-shell.pw-collapsed{grid-template-columns:72px minmax(0,1fr)}
+  .pw-collapsed .pw-sidebar{padding:0 8px 12px;gap:10px}
+  .pw-collapsed .pw-brand{margin:0 -8px;min-height:60px;padding:8px}
+  .pw-collapsed .pw-brand .pw-logo,.pw-collapsed .pw-brand small,.pw-collapsed .pw-product,.pw-collapsed .pw-nav-label,.pw-collapsed .pw-profile>div{display:none}
+  .pw-collapsed .pw-brand-compact{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:#e1f4fc;color:#003b73;font-size:16px;font-weight:700}
+  .pw-collapsed .pw-sidebar nav a,.pw-collapsed .pw-sidebar nav button{justify-content:center;padding:10px;gap:0}
+  .pw-collapsed .pw-profile{justify-content:center;padding:5px;gap:0}
+  .pw-collapsed .pw-profile .pw-avatar{width:36px;height:36px;aspect-ratio:1}
+}
+@media(max-width:760px){
+  .pw-shell .pw-desktop-toggle{display:none}
+  .pw-shell .pw-drawer-close{display:grid;place-items:center;position:absolute;right:8px;top:8px;width:32px;height:32px;padding:5px;background:#edf3f8;color:#003b73;border:1px solid #dce6ef}
+}
