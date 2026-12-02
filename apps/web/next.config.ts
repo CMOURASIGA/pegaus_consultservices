@@ -1,10 +1,14 @@
 import type { NextConfig } from 'next'
+import path from 'node:path'
+
+const workspaceRoot = path.resolve(__dirname, '../..')
 
 const nextConfig: NextConfig = {
   output: process.env.VERCEL ? undefined : 'standalone',
   transpilePackages: ['@pegasus/config', '@pegasus/core', '@pegasus/logging', '@pegasus/shared'],
   poweredByHeader: false,
-  outputFileTracingRoot: process.cwd().replace('/apps/web', ''),
+  outputFileTracingRoot: workspaceRoot,
+  turbopack: { root: workspaceRoot },
   async headers() {
     return [{
       source: '/(.*)',
