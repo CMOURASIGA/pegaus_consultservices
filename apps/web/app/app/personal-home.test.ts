@@ -84,6 +84,7 @@ describe('Personal Home foundation', () => {
     expect(workspace).toContain("localStorage.setItem('pegasus-sidebar-collapsed',String(next))")
     expect(workspace).toContain('aria-controls="pegasus-sidebar"')
     expect(workspace).toContain('aria-expanded={!collapsed}')
+    expect(workspace).toContain("<span>{collapsed?'Expandir menu':'Recolher menu'}</span>")
     expect(workspace).toContain('aria-label="Conversas"')
     expect(workspace).toContain('setMobile(false);setSearch')
     expect(workspaceStyles).toContain('.pw-shell.pw-collapsed{grid-template-columns:72px minmax(0,1fr)}')
