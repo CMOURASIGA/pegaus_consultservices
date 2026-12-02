@@ -39,7 +39,11 @@ export function createConfiguredChatCore(suppliedContext?: ContextPort, selected
     const { router, adapter } = gatewayRuntime(selectedModel)
     const observer: RouterObserver = { record(trace) { logger.info('chat.ai_route', { correlationId: trace.correlationId, provider: trace.provider, model: trace.model, status: trace.status, usage: trace.usage, fallback: trace.fallback, durationMs: trace.durationMs }) } }
     const context: ContextPort = suppliedContext ?? { async assemble(request) { return { id: 'context-' + request.id, items: [] } } }
-    return { core: new PegasusCore(new AiRouter(router, [adapter], observer), context), allowPaidModels: false }
+    const gatewayContext: ContextPort = { async assemble(request) {
+      const snapshot = await context.assemble(request)
+      return config.PEGASUS_GATEWAY_ALLOW_CONTEXT ? snapshot : { ...snapshot, items: snapshot.items.filter(item => item.kind === 'trusted_session' || item.classification === 'public') }
+    } }
+    return { core: new PegasusCore(new AiRouter(router, [adapter], observer), gatewayContext), allowPaidModels: false }
   }
   if (config.PEGASUS_AI_PROVIDER !== 'openai') return { core: createChatCore(undefined, suppliedContext), allowPaidModels: false }
   const model = {
@@ -108,7 +112,7 @@ export class ChatService {
     request.liveInformation = live.status === 'available' ? live.evidence : undefined
     try {
       const result = await this.core.handle(request)
-      const assistantMessage = await this.store.createMessage({ ownerId: input.actorId, conversationId: conversation.id, role: 'assistant', content: result.content, correlationId, provider: result.route.provider, model: result.route.model, agent: input.agent ?? 'core', liveInformation: live.status === 'available' ? live.evidence.map(({ capability, provider, sourceName, sourceUrl, observedAt, retrievedAt, validUntil }) => ({ capability, provider, sourceName, sourceUrl, observedAt, retrievedAt, validUntil })) : undefined })
+      const assistantMessage = await this.store.createMessage({ ownerId: input.actorId, conversationId: conversation.id, role: 'assistant', content: result.content, correlationId, provider: result.route.provider, model: result.route.model, agent: input.agent ?? 'core', usage: result.route.usage, liveInformation: live.status === 'available' ? live.evidence.map(({ capability, provider, sourceName, sourceUrl, observedAt, retrievedAt, validUntil }) => ({ capability, provider, sourceName, sourceUrl, observedAt, retrievedAt, validUntil })) : undefined })
       return { conversation, userMessage, assistantMessage, correlationId, provider: result.route.provider, model: result.route.model, usage: result.route.usage, fallbackUsed: result.route.fallbackUsed, memory: live.status === 'available' ? { action: 'discard', reason: 'live_information_ephemeral' } : curation?.action === 'persist' ? { action: 'persist', memoryId: curation.memory.id } : { action: 'discard', reason: curation?.reason ?? 'curator_unavailable' } }
     } catch (error) {
       if (error instanceof AiRouterError && error.detail.code === 'cancelled') throw new AppError('GENERATION_CANCELLED', 'Geração cancelada.', 499)
