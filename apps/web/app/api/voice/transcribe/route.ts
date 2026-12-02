@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getVerifiedIdentity } from '../../../../lib/auth/server'
+import { readServerConfig } from '@pegasus/config'
 import { OpenAiSpeechToText } from '../../../../lib/voice/server'
 
 export const runtime = 'nodejs'
@@ -11,6 +12,7 @@ const ALLOWED_AUDIO_TYPES = ['audio/webm', 'audio/mp4', 'audio/mpeg', 'audio/wav
 export async function POST(request: Request) {
   try {
     await getVerifiedIdentity()
+    if (readServerConfig().PEGASUS_AI_PROVIDER === 'gateway') return NextResponse.json({error:{code:'FREE_VOICE_UNAVAILABLE',message:'Transcrição paga bloqueada no modo gratuito. Use texto até configurar transcrição gratuita.'}}, {status:503})
     const form = await request.formData().catch(() => null)
     const audio = form?.get('audio')
     const durationMs = Number(form?.get('durationMs'))
