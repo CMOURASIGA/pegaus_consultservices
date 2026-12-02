@@ -58,10 +58,10 @@ export class SupabaseChatStore implements ChatStore {
     if (error) throw new AppError('CHAT_CONTEXT_UPDATE_FAILED', 'Não foi possível atualizar o contexto da conversa.', 503)
   }
 
-  async createMessage(input: { ownerId: string; conversationId: string; role: 'user' | 'assistant'; content: string; correlationId: string; provider?: string; model?: string; agent?: string; attachments?: ChatAttachment[]; liveInformation?: ChatMessage['liveInformation'] }) {
+  async createMessage(input: { ownerId: string; conversationId: string; role: 'user' | 'assistant'; content: string; correlationId: string; provider?: string; model?: string; agent?: string; usage?: import('@pegasus/core').Usage; attachments?: ChatAttachment[]; liveInformation?: ChatMessage['liveInformation'] }) {
     const conversation = await this.getConversation(input.ownerId, input.conversationId)
     if (!conversation) throw new AppError('CONVERSATION_NOT_FOUND', 'Conversa não encontrada.', 404)
-    const { data, error } = await this.client.from('messages').insert({ owner_id: input.ownerId, conversation_id: input.conversationId, role: input.role, content: input.content, content_classification: 'internal', model_provider: input.provider, model_name: input.model, metadata: { agent: input.agent, correlation_id: input.correlationId, attachments: input.attachments, live_information: input.liveInformation, model_output_trust: input.role === 'assistant' ? 'untrusted' : undefined } }).select('id, conversation_id, role, content, created_at, model_provider, model_name, metadata').single()
+    const { data, error } = await this.client.from('messages').insert({ owner_id: input.ownerId, conversation_id: input.conversationId, role: input.role, content: input.content, content_classification: 'internal', model_provider: input.provider, model_name: input.model, metadata: { usage: input.usage, agent: input.agent, correlation_id: input.correlationId, attachments: input.attachments, live_information: input.liveInformation, model_output_trust: input.role === 'assistant' ? 'untrusted' : undefined } }).select('id, conversation_id, role, content, created_at, model_provider, model_name, metadata').single()
     if (error) throw new AppError('MESSAGE_CREATE_FAILED', 'Não foi possível registrar a mensagem.', 503)
     await this.client.from('conversations').update({ updated_at: new Date().toISOString() }).eq('owner_id', input.ownerId).eq('id', input.conversationId)
     return toMessage(data as MessageRow)
