@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react'
 import { PegasusHeader, usePegasusTheme } from '../pegasus-header'
@@ -10,6 +9,9 @@ import { composerHeight, isNearConversationEnd } from '../../lib/chat/viewport'
 import { BrowserTextToSpeech, BrowserVoiceCapture, ServerSpeechToText, mapMicrophoneError } from '../../lib/voice/browser'
 import type { VoiceState } from '../../lib/voice/types'
 import { DigitalPresence, type DigitalPresenceState } from './digital-presence'
+import { WorkspaceHome, AgentAvatar } from './workspace-home'
+import { AGENTS, isAgent, type AgentId } from './workspace-assets'
+import { useModelCatalog, billingLabel } from './workspace-catalog'
 
 type Props = {
   displayName: string
@@ -17,6 +19,8 @@ type Props = {
   activeConversation: ChatConversation | null
   initialMessages: ChatMessage[]
   initialDraft?: string
+  initialAgent?: string
+  initialModel?: string
   initialVoiceIntent?: boolean
   voiceSurface?: boolean
   homeSurface?: boolean
@@ -33,7 +37,7 @@ const PEGASUS_DIGITAL_HUMAN = { src: '/pegasus-digital-human.webp', width: 600, 
 
 type RequestError = { error?: { code?: string; message?: string } }
 
-export function ChatShell({ displayName, conversations: initialConversations, activeConversation: initialConversation, initialMessages, initialDraft = '', initialVoiceIntent = false, voiceSurface = false, homeSurface = false, homeContext }: Props) {
+export function ChatShell({ displayName, conversations: initialConversations, activeConversation: initialConversation, initialMessages, initialDraft = '', initialVoiceIntent = false, voiceSurface = false, homeSurface = false, homeContext, initialAgent, initialModel }: Props) {
   const [conversations, setConversations] = useState(initialConversations)
   const [conversation, setConversation] = useState(initialConversation)
   const [messages, setMessages] = useState(initialMessages)
@@ -48,7 +52,9 @@ export function ChatShell({ displayName, conversations: initialConversations, ac
   const [memoryNotice, setMemoryNotice] = useState('')
   const { theme, toggleTheme } = usePegasusTheme()
   const [online, setOnline] = useState(true)
-  const [booting, setBooting] = useState(homeSurface)
+  const [agent, setAgent] = useState<AgentId>(isAgent(initialAgent) ? initialAgent : 'core')
+  const [selectedModel,setSelectedModel] = useState(initialModel ?? '')
+  const { data: catalog, error: catalogError } = useModelCatalog()
   const controller = useRef<AbortController | null>(null)
   const voiceController = useRef<AbortController | null>(null)
   const voiceCapture = useRef<BrowserVoiceCapture | null>(null)
@@ -98,12 +104,10 @@ export function ChatShell({ displayName, conversations: initialConversations, ac
     if (!homeSurface) return
     const updateConnection = () => setOnline(navigator.onLine)
     const initializationFrame = window.requestAnimationFrame(updateConnection)
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const bootTimer = window.setTimeout(() => setBooting(false), reduceMotion ? 0 : 1_800)
     window.addEventListener('online', updateConnection)
     window.addEventListener('offline', updateConnection)
     return () => {
-      window.cancelAnimationFrame(initializationFrame); window.clearTimeout(bootTimer)
+      window.cancelAnimationFrame(initializationFrame)
       window.removeEventListener('online', updateConnection); window.removeEventListener('offline', updateConnection)
     }
   }, [homeSurface])
@@ -119,18 +123,19 @@ export function ChatShell({ displayName, conversations: initialConversations, ac
   async function sendMessage(value: string, speakResponse = false) {
     const outgoing = value.trim()
     if (!outgoing || status === 'processing') return
+    if (selectedModel && (!catalog || !catalog.models.some(item => item.id === selectedModel))) { setError('Escolha um modelo cadastrado ou o modo automático.'); setStatus('error'); return }
     const selectedFiles = files
     shouldFollowMessages.current = true
     const optimistic: ChatMessage = { id: `pending-${crypto.randomUUID()}`, conversationId: conversation?.id ?? 'pending', role: 'user', content: outgoing, createdAt: new Date().toISOString(), attachments: selectedFiles.map((file, index) => ({ id: `pending-${index}`, name: file.name, mediaType: file.type, size: file.size, classification: 'internal' })) }
     setMessages((current) => [...current, optimistic]); setContent(''); setRetryContent(outgoing); setError(''); setStatus('processing')
     const abortController = new AbortController(); controller.current = abortController
     try {
-      const body = new FormData(); body.set('content', outgoing); body.set('timeZone', Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'); if (conversation?.id) body.set('conversationId', conversation.id); selectedFiles.forEach((file) => body.append('attachments', file))
+      const body = new FormData(); body.set('content', outgoing); body.set('agent', agent); if (selectedModel) body.set('selectedModel', selectedModel); body.set('timeZone', Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'); if (conversation?.id) body.set('conversationId', conversation.id); selectedFiles.forEach((file) => body.append('attachments', file))
       const response = await fetch('/api/chat', { method: 'POST', body, signal: abortController.signal })
       const payload = await response.json() as SendChatResult & RequestError
       if (!response.ok) throw new Error(payload.error?.message ?? 'Não foi possível concluir a mensagem.')
       setConversation(payload.conversation)
-      setMessages((current) => [...current.filter((item) => item.id !== optimistic.id), payload.userMessage, payload.assistantMessage])
+      setMessages((current) => [...current.filter((item) => item.id !== optimistic.id), payload.userMessage, { ...payload.assistantMessage, model: payload.model, provider: payload.provider }])
       setConversations((current) => [payload.conversation, ...current.filter((item) => item.id !== payload.conversation.id)])
       window.history.replaceState({}, '', `${voiceSurface ? '/app/voice' : homeSurface ? '/app' : '/app/chat'}?conversation=${payload.conversation.id}`)
       setFiles([]); setRetryContent(''); setStatus('ready')
@@ -250,42 +255,8 @@ export function ChatShell({ displayName, conversations: initialConversations, ac
   }
 
   if (homeSurface) {
-    const latestAssistant = [...messages].reverse().find((message) => message.role === 'assistant')
-    const visualState: DigitalPresenceState = !online ? 'offline' : status === 'processing' ? 'processing' : status === 'error' ? 'error' : 'ready'
-    const stateLabel = booting ? 'Inicializando presença' : visualState === 'processing' ? 'Processando' : visualState === 'offline' ? 'Sem conexão' : visualState === 'error' ? 'Atenção necessária' : 'Pronto'
     const context = homeContext ?? { importantNow: [], tasks: [], memories: [], taskError: false, memoryError: false }
-    return (
-      <main className={`digital-home theme-${theme} state-${visualState} ${booting ? 'is-booting' : ''}`}>
-        <PegasusHeader current="pegasus" theme={theme} onToggleTheme={toggleTheme} conversationId={conversation?.id} />
-
-        <section className="digital-home-layout" aria-label="Presença e contexto do Pegasus">
-          <aside className="context-column context-left">
-            <article className="context-card"><header><span>O que importa agora</span><small>Contexto real</small></header>{context.taskError ? <p className="context-empty error">Não foi possível consultar o contexto agora.</p> : context.importantNow.length ? <ul>{context.importantNow.map((item) => <li key={item.id}><div><strong>{item.title}</strong><small>{item.detail}</small></div><span>{item.label}</span></li>)}</ul> : <p className="context-empty">Nenhum item prioritário registrado.</p>}</article>
-            <article className="context-card memory-context"><header><span>Memória recente</span><Link href="/memory">Ver memória</Link></header>{context.memoryError ? <p className="context-empty error">Não foi possível consultar a memória agora.</p> : context.memories.length ? <ul>{context.memories.slice(0, 2).map((memory) => <li key={memory.id}><div><strong>{memory.content}</strong><small>{memory.provenance}</small></div></li>)}</ul> : <p className="context-empty">Ainda não há memória relevante registrada.</p>}</article>
-          </aside>
-
-          <section className="presence-stage" aria-live="polite">
-            <p className="presence-eyebrow">PRESENÇA DIGITAL</p>
-            <DigitalPresence state={visualState} label={stateLabel} asset={PEGASUS_DIGITAL_HUMAN} />
-            <h1>Olá, {displayName}.</h1>
-            <p className="presence-status"><i aria-hidden="true" />{stateLabel}</p>
-            <p className="presence-message">{voiceMessage || (visualState === 'ready' ? 'Estou disponível. Fale ou escreva o que você precisa.' : visualState === 'offline' ? 'A conexão foi interrompida. Suas informações continuam protegidas.' : 'Acompanhando sua solicitação.')}</p>
-            <Link className="presence-voice-button" href={conversation?.id ? `/app/voice?conversation=${conversation.id}` : '/app/voice'}>Falar com Pegasus</Link>
-          </section>
-
-          <aside className="context-column context-right">
-            <article className="context-card"><header><span>Pendências</span><small>Tasks reais</small></header>{context.taskError ? <p className="context-empty error">Não foi possível consultar as pendências agora.</p> : context.tasks.length ? <ul>{context.tasks.slice(0, 4).map((task) => <li key={task.id}><div><strong>{task.title}</strong><small>{task.detail}</small></div><span>{task.label}</span></li>)}</ul> : <p className="context-empty">Nenhuma task aberta foi registrada.</p>}</article>
-            <article className="context-card connection-card"><header><span>Estado do Pegasus</span><small>{online ? 'Online' : 'Offline'}</small></header><p className="context-empty">{online ? 'Conexão disponível para conversar.' : 'Aguardando a conexão ser restabelecida.'}</p></article>
-          </aside>
-        </section>
-
-        <section className="universal-interaction" aria-label="Interação com Pegasus">
-          {latestAssistant ? <div className="latest-response"><span>Pegasus</span><p>{latestAssistant.content}</p><Link href={`/app/chat?conversation=${conversation?.id ?? latestAssistant.conversationId}`}>Abrir histórico</Link></div> : null}
-          {error ? <p className="home-interaction-error" role="alert">{error}</p> : null}
-          <form action="/app/chat" method="get">{conversation?.id ? <input type="hidden" name="conversation" value={conversation.id} /> : null}<label className="sr-only" htmlFor="home-command">Pergunte ou peça alguma coisa ao Pegasus</label><input id="home-command" name="message" defaultValue="" placeholder="Pergunte ou peça alguma coisa ao Pegasus..." maxLength={4000} disabled={!online} /><Link className="home-mic-button" href={conversation?.id ? `/app/voice?conversation=${conversation.id}` : '/app/voice'} aria-label="Abrir conversa por voz">●</Link><button type="submit" disabled={!online}>Abrir conversa</button></form>
-        </section>
-      </main>
-    )
+    return <WorkspaceHome displayName={displayName} context={context} conversations={conversations} theme={theme} onToggleTheme={toggleTheme} online={online} conversationId={conversation?.id}/>
   }
 
   if (voiceSurface) {
@@ -310,21 +281,28 @@ export function ChatShell({ displayName, conversations: initialConversations, ac
       <section className="chat-main">
         <header className="chat-header">
           <button className="menu-button" type="button" aria-label="Abrir conversas" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}>☰</button>
-          <div><strong>{conversation?.title || 'Nova conversa'}</strong><span className="mode-badge"><i />Ambiente de validação</span></div>
+          <div><strong>{conversation?.title || 'Nova conversa'}</strong><span className="mode-badge"><i />{catalog?.mode === 'gateway' ? 'Gateway local' : catalog?.mode === 'openai' ? 'API paga configurada' : catalog?.mode === 'fake' ? 'Modo de validação' : 'Modo não confirmado'}</span></div>
           <form action="/auth/logout" method="post"><button className="link-button compact" type="submit">Sair</button></form>
         </header>
 
         <div className="conversation-workspace">
           <div className="message-region" ref={messageRegionRef} onScroll={trackMessageScroll} aria-live="polite" aria-busy={status === 'processing'}>
-            {messages.length === 0 ? <section className="chat-welcome"><span className="welcome-mark">P</span><p className="eyebrow">PEGASUS</p><h1>Olá, {displayName.toLocaleUpperCase('pt-BR')}.</h1><p>Como posso ajudar agora?</p><small>Este ambiente usa respostas locais de teste e não gera custo de IA.</small></section> : <div className="message-list">{messages.map((message) => <article className={`chat-message ${message.role}`} key={message.id}><span>{message.role === 'user' ? 'Você' : 'Pegasus'}</span>{message.attachments?.length ? <div className="message-attachments">{message.attachments.map((item) => <span key={item.id}>▧ {item.name}</span>)}</div> : null}<p>{message.content}</p></article>)}{memoryNotice ? <div className="chat-notice memory" role="status"><span>{memoryNotice}</span><a href="/memory">Revisar memória</a></div> : null}{status === 'processing' && <div className="processing-state" role="status"><i /><span>Pegasus está preparando a resposta...</span></div>}{error && <div className={status === 'cancelled' ? 'chat-notice warning' : 'chat-notice error'} role="alert"><span>{error}</span>{status === 'error' && retryContent && <button type="button" onClick={() => void sendMessage(retryContent)}>Tentar novamente</button>}</div>}</div>}
+            {messages.length === 0 ? <section className="chat-welcome"><AgentAvatar agent={agent} className="pw-chat-avatar"/><p className="eyebrow">PEGASUS</p><h1>Olá, {displayName.toLocaleUpperCase('pt-BR')}.</h1><p>Como posso ajudar agora?</p><small>Selecione o agente e o modelo abaixo. A disponibilidade e as cotas dependem da configuração.</small></section> : <div className="message-list">{messages.map((message) => <article className={`chat-message ${message.role}`} key={message.id}><span>{message.role === 'user' ? 'Você' : <><AgentAvatar agent={message.agent} className="pw-chat-avatar"/> {AGENTS.find(item => item.id === message.agent)?.name ?? 'Pegasus'}</>}</span>{message.role === 'assistant' && message.model && <div className="pw-chat-meta">{message.provider ? message.provider + ' · ' : ''}{message.model}</div>}{message.attachments?.length ? <div className="message-attachments">{message.attachments.map((item) => <span key={item.id}>▧ {item.name}</span>)}</div> : null}<p>{message.content}</p></article>)}{memoryNotice ? <div className="chat-notice memory" role="status"><span>{memoryNotice}</span><a href="/memory">Revisar memória</a></div> : null}{status === 'processing' && <div className="processing-state" role="status"><i /><span>Pegasus está preparando a resposta...</span></div>}{error && <div className={status === 'cancelled' ? 'chat-notice warning' : 'chat-notice error'} role="alert"><span>{error}</span>{status === 'error' && retryContent && <button type="button" onClick={() => void sendMessage(retryContent)}>Tentar novamente</button>}</div>}</div>}
           </div>
 
           <div className="composer-wrap">
+            <div className="pw-chat-controls">
+              <AgentAvatar agent={agent} className="pw-chat-avatar"/>
+              <label>Agente<select aria-label="Agente" value={agent} disabled={status === 'processing'} onChange={event => { if(isAgent(event.target.value)) setAgent(event.target.value) }}>{AGENTS.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Modelo<select aria-label="Modelo" value={selectedModel} disabled={status === 'processing' || !catalog} onChange={event=>setSelectedModel(event.target.value)}><option value="">Automático</option>{selectedModel && !catalog?.models.some(item=>item.id===selectedModel) && <option value={selectedModel} disabled>Modelo não confirmado</option>}{catalog?.models.map(item=><option key={item.id} value={item.id}>{item.id} · {billingLabel(item.billing)}</option>)}</select></label>
+              {catalogError && <small role="status">{catalogError}</small>}
+              {catalog?.mode==='gateway' && <small>Modo gratuito declarado · texto</small>}
+            </div>
             <form className="chat-composer" onSubmit={submit}>
-             <label className="future-action attachment-action" aria-label="Anexar arquivos" title="Adicionar imagem ou documento">＋<input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf,text/plain,text/markdown,.md" onChange={selectFiles} disabled={status === 'processing'} /></label>
+             <label className="future-action attachment-action" aria-label="Anexar arquivos" title="Adicionar imagem ou documento">＋<input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf,text/plain,text/markdown,.md" onChange={selectFiles} disabled={status === 'processing' || catalog?.mode === 'gateway'} /></label>
             <label className="sr-only" htmlFor="message">Mensagem para o Pegasus</label>
             <textarea ref={composerInputRef} id="message" value={content} onChange={(event) => setContent(event.target.value)} onKeyDown={keyDown} placeholder="Converse com o Pegasus" rows={1} maxLength={12000} disabled={status === 'processing'} />
-            <button className={`future-action voice-action ${voiceState === 'listening' ? 'is-listening' : ''} ${voiceState === 'speaking' ? 'is-speaking' : ''}`} type="button" onClick={toggleVoice} disabled={status === 'processing' || voiceState === 'processing' || voiceState === 'requesting_permission'} aria-label={voiceState === 'listening' ? 'Concluir gravação de voz' : voiceState === 'speaking' ? 'Interromper resposta e falar' : 'Iniciar mensagem de voz'} aria-pressed={voiceState === 'listening'} title={voiceState === 'listening' ? 'Concluir gravação' : 'Falar com o Pegasus'}>{voiceState === 'listening' ? '■' : '●'}</button>
+            <button className={`future-action voice-action ${voiceState === 'listening' ? 'is-listening' : ''} ${voiceState === 'speaking' ? 'is-speaking' : ''}`} type="button" onClick={toggleVoice} disabled={catalog?.mode === 'gateway' || status === 'processing' || voiceState === 'processing' || voiceState === 'requesting_permission'} aria-label={voiceState === 'listening' ? 'Concluir gravação de voz' : voiceState === 'speaking' ? 'Interromper resposta e falar' : 'Iniciar mensagem de voz'} aria-pressed={voiceState === 'listening'} title={voiceState === 'listening' ? 'Concluir gravação' : 'Falar com o Pegasus'}>{voiceState === 'listening' ? '■' : '●'}</button>
             {status === 'processing' ? <button className="cancel-button" type="button" onClick={cancel}>Cancelar</button> : <button className="send-button" type="submit" disabled={!content.trim()} aria-label="Enviar mensagem">Enviar</button>}
             </form>
             {files.length ? <div className="selected-files">{files.map((file, index) => <span key={`${file.name}-${file.size}`}>▧ {file.name}<button type="button" aria-label={`Remover ${file.name}`} onClick={() => setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))}>×</button></span>)}</div> : null}

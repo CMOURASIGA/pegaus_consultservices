@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
 import { ServiceWorkerRegistration } from './service-worker-registration'
 import './styles.css'
+import './workspace.css'
 
 export const metadata: Metadata = {
   title: 'Pegasus',

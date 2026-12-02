@@ -7,6 +7,7 @@ import { logger } from '@pegasus/logging'
 import { AppError } from '@pegasus/shared'
 import type { ChatStore, SendChatInput, SendChatResult } from './types'
 import { buildConversationWorkingContext } from './working-context'
+import { gatewayRuntime } from './model-runtime'
 
 const fakeModel = {
   provider: 'pegasus-fake', model: 'local-safe-v1', enabled: true,
@@ -25,7 +26,7 @@ export function createChatCore(responseText = 'Recebi sua mensagem. O Pegasus es
   return new PegasusCore(new AiRouter(routerConfig, [new FakeAiProvider('pegasus-fake', { type: 'success', content: responseText, usage: { inputUnits: 0, outputUnits: 0, totalUnits: 0, unit: 'tokens' } })], observer), context)
 }
 
-export function createConfiguredChatCore(suppliedContext?: ContextPort) {
+export function createConfiguredChatCore(suppliedContext?: ContextPort, selectedModel?: string) {
   const config = readServerConfig()
   logger.info('chat.ai_configuration', {
     provider: config.PEGASUS_AI_PROVIDER,
@@ -34,6 +35,16 @@ export function createConfiguredChatCore(suppliedContext?: ContextPort) {
     credentialPresent: Boolean(config.OPENAI_API_KEY),
     fallback: false,
   })
+  if (config.PEGASUS_AI_PROVIDER === 'gateway') {
+    const { router, adapter } = gatewayRuntime(selectedModel)
+    const observer: RouterObserver = { record(trace) { logger.info('chat.ai_route', { correlationId: trace.correlationId, provider: trace.provider, model: trace.model, status: trace.status, usage: trace.usage, fallback: trace.fallback, durationMs: trace.durationMs }) } }
+    const context: ContextPort = suppliedContext ?? { async assemble(request) { return { id: 'context-' + request.id, items: [] } } }
+    const gatewayContext: ContextPort = { async assemble(request) {
+      const snapshot = await context.assemble(request)
+      return config.PEGASUS_GATEWAY_ALLOW_CONTEXT ? snapshot : { ...snapshot, items: snapshot.items.filter(item => item.kind === 'trusted_session' || item.classification === 'public') }
+    } }
+    return { core: new PegasusCore(new AiRouter(router, [adapter], observer), gatewayContext), allowPaidModels: false }
+  }
   if (config.PEGASUS_AI_PROVIDER !== 'openai') return { core: createChatCore(undefined, suppliedContext), allowPaidModels: false }
   const model = {
     provider: 'openai', model: config.PEGASUS_AI_MODEL, enabled: true,
@@ -72,7 +83,7 @@ export class ChatService {
       : undefined
     const userMessage = await this.store.createMessage({ ownerId: input.actorId, conversationId: conversation.id, role: 'user', content, correlationId, attachments: input.attachments })
     const hasImage = input.attachments?.some((item) => item.mediaType.startsWith('image/')) ?? false
-    const request: InteractionRequest = { id: crypto.randomUUID(), correlationId, actorId: input.actorId, conversationId: conversation.id, input: { modality: 'text', content, attachments: input.attachments?.map((item) => ({ id: item.id, mediaType: item.mediaType })) }, requirements: { capability: input.attachments?.length ? 'multimodal' : 'balanced', quality: 'standard', latency: 'normal', requiredModalities: hasImage ? ['text', 'image'] : ['text'] }, execution: { allowPaidModels: this.allowPaidModels, signal: input.signal }, trustedSession: { nowIso: new Date().toISOString(), timeZone: input.timeZone ?? 'UTC' } }
+    const request: InteractionRequest = { id: crypto.randomUUID(), correlationId, actorId: input.actorId, conversationId: conversation.id, agent: input.agent, input: { modality: 'text', content, attachments: input.attachments?.map((item) => ({ id: item.id, mediaType: item.mediaType })) }, requirements: { capability: input.attachments?.length ? 'multimodal' : 'balanced', quality: 'standard', latency: 'normal', requiredModalities: hasImage ? ['text', 'image'] : ['text'] }, execution: { allowPaidModels: this.allowPaidModels, signal: input.signal }, trustedSession: { nowIso: new Date().toISOString(), timeZone: input.timeZone ?? 'UTC' } }
     const live = await this.capabilityRouter?.route(request, workingContext) ?? { status: 'not_applicable' as const }
     if (live.status === 'needs_input') {
       await this.store.saveWorkingContext(input.actorId, conversation.id, { recentTurns: [], pending: live.pending, activeCapability: workingContext.activeCapability })
@@ -101,8 +112,8 @@ export class ChatService {
     request.liveInformation = live.status === 'available' ? live.evidence : undefined
     try {
       const result = await this.core.handle(request)
-      const assistantMessage = await this.store.createMessage({ ownerId: input.actorId, conversationId: conversation.id, role: 'assistant', content: result.content, correlationId, provider: result.route.provider, model: result.route.model, liveInformation: live.status === 'available' ? live.evidence.map(({ capability, provider, sourceName, sourceUrl, observedAt, retrievedAt, validUntil }) => ({ capability, provider, sourceName, sourceUrl, observedAt, retrievedAt, validUntil })) : undefined })
-      return { conversation, userMessage, assistantMessage, correlationId, provider: result.route.provider, model: result.route.model, memory: live.status === 'available' ? { action: 'discard', reason: 'live_information_ephemeral' } : curation?.action === 'persist' ? { action: 'persist', memoryId: curation.memory.id } : { action: 'discard', reason: curation?.reason ?? 'curator_unavailable' } }
+      const assistantMessage = await this.store.createMessage({ ownerId: input.actorId, conversationId: conversation.id, role: 'assistant', content: result.content, correlationId, provider: result.route.provider, model: result.route.model, agent: input.agent ?? 'core', usage: result.route.usage, liveInformation: live.status === 'available' ? live.evidence.map(({ capability, provider, sourceName, sourceUrl, observedAt, retrievedAt, validUntil }) => ({ capability, provider, sourceName, sourceUrl, observedAt, retrievedAt, validUntil })) : undefined })
+      return { conversation, userMessage, assistantMessage, correlationId, provider: result.route.provider, model: result.route.model, usage: result.route.usage, fallbackUsed: result.route.fallbackUsed, memory: live.status === 'available' ? { action: 'discard', reason: 'live_information_ephemeral' } : curation?.action === 'persist' ? { action: 'persist', memoryId: curation.memory.id } : { action: 'discard', reason: curation?.reason ?? 'curator_unavailable' } }
     } catch (error) {
       if (error instanceof AiRouterError && error.detail.code === 'cancelled') throw new AppError('GENERATION_CANCELLED', 'Geração cancelada.', 499)
       if (error instanceof AiRouterError && error.detail.code === 'timeout') throw new AppError('GENERATION_TIMEOUT', 'O tempo de resposta foi excedido. Tente novamente.', 504)

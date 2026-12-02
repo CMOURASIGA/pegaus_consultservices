@@ -5,7 +5,7 @@ import { ChatShell } from '../chat-shell'
 
 export const dynamic = 'force-dynamic'
 
-export default async function ChatPage({ searchParams }: { searchParams: Promise<{ conversation?: string; message?: string; voice?: string }> }) {
+export default async function ChatPage({ searchParams }: { searchParams: Promise<{ conversation?: string; message?: string; voice?: string; agent?: string; model?: string }> }) {
   const { profile, claims, supabase } = await getVerifiedIdentity()
   const requested = await searchParams
   const conversationId = z.uuid().safeParse(requested.conversation).success ? requested.conversation : undefined
@@ -18,5 +18,5 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
   ])
   const messages = activeConversation ? await store.listMessages(claims.sub!, activeConversation.id) : []
 
-  return <ChatShell displayName={profile.display_name || 'Christian'} conversations={conversations} activeConversation={activeConversation} initialMessages={messages} initialDraft={initialDraft} initialVoiceIntent={initialVoiceIntent} />
+  return <ChatShell displayName={profile.display_name || 'Christian'} conversations={conversations} activeConversation={activeConversation} initialMessages={messages} initialDraft={initialDraft} initialVoiceIntent={initialVoiceIntent} initialAgent={requested.agent} initialModel={requested.model?.slice(0,200)} />
 }

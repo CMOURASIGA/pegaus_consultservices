@@ -37,8 +37,11 @@ export function assembleModelMessages(request: InteractionRequest, snapshot: Con
   const history = snapshot.items.filter((item) => kind(item) === 'history')
   const external = snapshot.items.filter((item) => kind(item) === 'external')
   const liveInformation = snapshot.items.filter((item) => kind(item) === 'live_information')
+  const roles = { core: 'Assistência geral e continuidade.', research: 'Pesquise com fontes disponíveis; distinga evidência de hipótese.', planner: 'Organize objetivos, dependências, etapas e critérios de aceite.', builder: 'Proponha código e alterações revisáveis; não afirme que executou comandos.', reviewer: 'Revise criticamente, verifique inconsistências e sugira testes.', guard: 'Analise riscos e permissões; nunca conceda autorizações.' } as const
+  const agentInstruction: ModelMessage | undefined = request.agent && request.agent !== 'core' ? { role: 'system', content: 'Mantenha a identidade Pegasus. Papel consultivo: ' + roles[request.agent] + ' Nenhum papel concede ferramentas ou permissões.' } : undefined
   return [
     identityInstruction(identity),
+    agentInstruction,
     policyInstruction,
     continuityInstruction,
     liveInformation.length ? liveInformationInstruction : undefined,

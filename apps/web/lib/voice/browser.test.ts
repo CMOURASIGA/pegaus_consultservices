@@ -61,7 +61,8 @@ describe('voice provider boundaries', () => {
     expect(detector.sample(0.04, 1_100)).toBe(false)
     expect(detector.sample(0.04, 1_300)).toBe(false)
     expect(detector.sample(0.001, 2_000)).toBe(false)
-    expect(detector.sample(0.001, 2_601)).toBe(true)
+    expect(detector.sample(0.001, 2_799)).toBe(false)
+    expect(detector.sample(0.001, 2_800)).toBe(true)
   })
 
   it('ignores brief microphone noise bursts instead of sending empty transcripts', () => {

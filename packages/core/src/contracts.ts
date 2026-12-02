@@ -28,6 +28,7 @@ export type InteractionRequest = {
   correlationId: string
   actorId: string
   conversationId?: string
+  agent?: 'core' | 'research' | 'planner' | 'builder' | 'reviewer' | 'guard'
   input: InteractionInput
   requirements: {
     capability: Capability

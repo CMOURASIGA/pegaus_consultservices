@@ -13,7 +13,12 @@ const serverSchema = z.object({
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20).optional(),
   OPENAI_API_KEY: optionalValue(z.string().min(20)),
-  PEGASUS_AI_PROVIDER: z.enum(['fake', 'openai']).default('fake'),
+  PEGASUS_AI_PROVIDER: z.enum(['fake', 'openai', 'gateway']).default('fake'),
+  PEGASUS_GATEWAY_URL: z.string().default('http://127.0.0.1:20128/v1'),
+  PEGASUS_GATEWAY_KEY: optionalValue(z.string().min(1)),
+  PEGASUS_GATEWAY_FREE_MODELS: z.string().default(''),
+  PEGASUS_GATEWAY_ALLOW_CONTEXT: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
+  PEGASUS_GATEWAY_CONFIRMED_FREE: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
   PEGASUS_AI_MODEL: z.string().min(1).default('gpt-5.6-luna'),
   PEGASUS_AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(64).max(8_000).default(800),
   AI_ROUTER_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(30_000),
@@ -33,7 +38,7 @@ export function readPublicConfig(env: NodeJS.ProcessEnv = process.env): PublicCo
 }
 
 export function readServerConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
-  if (Object.keys(env).some((key) => key.startsWith('NEXT_PUBLIC_') && (key.includes('SERVICE_ROLE') || key.includes('OPENAI')))) {
+  if (Object.keys(env).some((key) => key.startsWith('NEXT_PUBLIC_') && (key.includes('SERVICE_ROLE') || key.includes('OPENAI') || key.includes('GATEWAY_KEY')))) {
     throw new Error('A privileged credential must never be public')
   }
   const parsed = serverSchema.safeParse(env)
