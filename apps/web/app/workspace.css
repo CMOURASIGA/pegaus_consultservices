@@ -40,3 +40,7 @@
   .pw-shell .pw-desktop-toggle{display:none}
   .pw-shell .pw-drawer-close{display:grid;place-items:center;position:absolute;right:8px;top:8px;width:32px;height:32px;padding:5px;background:#edf3f8;color:#003b73;border:1px solid #dce6ef}
 }
+
+/* Explicit desktop navigation action, not an unexplained icon. */
+@media(min-width:761px){.pw-shell .pw-desktop-toggle{width:auto;min-height:40px;height:auto;gap:7px;padding:8px 10px;white-space:nowrap;font-size:12px;font-weight:600}.pw-desktop-toggle span{display:inline-block}.pw-top .pw-search{flex-shrink:1;min-width:0}}
+@media(min-width:761px) and (max-width:1050px){.pw-title small{display:none}.pw-shell .pw-desktop-toggle{padding:7px}.pw-top{gap:6px}.pw-top .pw-search{width:auto;flex:1}}
