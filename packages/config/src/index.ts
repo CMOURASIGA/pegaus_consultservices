@@ -17,6 +17,7 @@ const serverSchema = z.object({
   PEGASUS_GATEWAY_URL: z.string().default('http://127.0.0.1:20128/v1'),
   PEGASUS_GATEWAY_KEY: optionalValue(z.string().min(1)),
   PEGASUS_GATEWAY_FREE_MODELS: z.string().default(''),
+  PEGASUS_GATEWAY_ALLOW_CONTEXT: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
   PEGASUS_GATEWAY_CONFIRMED_FREE: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
   PEGASUS_AI_MODEL: z.string().min(1).default('gpt-5.6-luna'),
   PEGASUS_AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(64).max(8_000).default(800),
