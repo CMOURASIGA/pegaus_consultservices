@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   outputFileTracingRoot: workspaceRoot,
   turbopack: { root: workspaceRoot },
+  // Dependency upgrades are reviewed in GitHub; do not interrupt local dev with agent handoff.
+  experimental: { agentUpgrade: false },
   async headers() {
     return [{
       source: '/(.*)',
