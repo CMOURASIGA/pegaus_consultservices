@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { LocalGatewayProvider } from './local-gateway-provider'
 import type { ProviderRequest } from './contracts'
 
-const input: ProviderRequest = { model: 'test/free', messages: [{role:'user',content:'Olá'}], modality:'text', signal:new AbortController().signal }
+const input: ProviderRequest = { requestId:'gateway-test', correlationId:'gateway-test-correlation', model: 'test/free', messages: [{role:'user',content:'Olá'}], modality:'text', signal:new AbortController().signal }
 describe('LocalGatewayProvider',()=>{
   it('rejects remote endpoints, embedded credentials and non-v1 paths',()=>{
     for(const url of ['https://example.com/v1','http://127.0.0.1.evil.example/v1','http://user:pass@127.0.0.1/v1','http://localhost/v1/other','http://localhost/v1?x=1']) expect(()=>new LocalGatewayProvider(url,undefined,100)).toThrow('INVALID_LOCAL_GATEWAY_ENDPOINT')
