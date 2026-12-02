@@ -49,6 +49,6 @@ export interface ChatStore {
   createConversation(ownerId: string, title: string): Promise<ChatConversation>
   getWorkingContext(ownerId: string, conversationId: string): Promise<ConversationWorkingContext | null>
   saveWorkingContext(ownerId: string, conversationId: string, context: ConversationWorkingContext | null): Promise<void>
-  createMessage(input: { ownerId: string; conversationId: string; role: 'user' | 'assistant'; content: string; correlationId: string; provider?: string; model?: string; agent?: string; attachments?: ChatAttachment[]; liveInformation?: ChatMessage['liveInformation'] }): Promise<ChatMessage>
+  createMessage(input: { ownerId: string; conversationId: string; role: 'user' | 'assistant'; content: string; correlationId: string; provider?: string; model?: string; agent?: string; usage?: import('@pegasus/core').Usage; attachments?: ChatAttachment[]; liveInformation?: ChatMessage['liveInformation'] }): Promise<ChatMessage>
 }
 import type { ConversationWorkingContext } from '@pegasus/core'
