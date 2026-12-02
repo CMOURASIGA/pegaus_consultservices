@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 const home = readFileSync(new URL('./page.tsx', import.meta.url), 'utf8')
 const chat = readFileSync(new URL('./chat/page.tsx', import.meta.url), 'utf8')
 const chatShell = readFileSync(new URL('./chat-shell.tsx', import.meta.url), 'utf8')
+const workspace = readFileSync(new URL('./workspace-home.tsx', import.meta.url), 'utf8')
+const workspaceStyles = readFileSync(new URL('../workspace.css', import.meta.url), 'utf8')
 const voice = readFileSync(new URL('./voice/page.tsx', import.meta.url), 'utf8')
 const shell = readFileSync(new URL('../product-shell.tsx', import.meta.url), 'utf8')
 const header = readFileSync(new URL('../pegasus-header.tsx', import.meta.url), 'utf8')
@@ -22,7 +24,8 @@ describe('Personal Home foundation', () => {
   it('presents human-readable memory and provenance without exposing technical classifiers', () => {
     expect(home).toContain('friendlyMemorySource(memory.source.kind)')
     expect(home).toContain('content: memory.content')
-    expect(chatShell).toContain('<strong>{memory.content}</strong>')
+    expect(workspace).toContain('<b>{m.content}</b><small>{m.provenance}</small>')
+    expect(workspace).toContain('context.memoryError')
     expect(home).not.toContain('memory.title || memory.content')
     expect(home).toContain('Atualizada em ${formatDate(memory.updatedAt)}')
   })
@@ -40,11 +43,12 @@ describe('Personal Home foundation', () => {
     expect(voice).toContain('voiceSurface />')
     expect(voice).not.toContain('initialVoiceIntent')
     expect(chatShell).toContain('void startVoice()')
-    expect(chatShell).toContain("voiceSurface || homeSurface")
+    expect(chatShell).toContain('if (voiceSurface)')
+    expect(workspace).toContain('href={voiceHref}')
     expect(chatShell).toContain("body.set('timeZone', Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')")
     expect(header).toContain("href: conversationId ? `/app/chat?conversation=${conversationId}` : '/app/chat'")
-    expect(chatShell).toContain("action=\"/app/chat\"")
-    expect(chatShell).toContain("name=\"message\"")
+    expect(workspace).toContain("action=\"/app/chat\"")
+    expect(workspace).toContain("name=\"message\"")
   })
 
   it('renders a dedicated voice surface over the same ChatShell persistence flow', () => {
@@ -68,7 +72,10 @@ describe('Personal Home foundation', () => {
     expect(presence).toContain("'approval_required'")
     expect(chatShell).not.toContain("visualState = 'working'")
     expect(chatShell).not.toContain("visualState = 'approval_required'")
-    expect(chatShell).toContain('setTimeout(() => setBooting(false)')
+    expect(workspaceStyles).toContain('.pw-shell.pw-dark')
+    expect(workspaceStyles).toContain('@media(max-width:760px)')
+    expect(workspace).toContain("online?'Online':'Offline'")
+    expect(workspace).toContain('data?models.length:')
     expect(chatShell).not.toContain('booting ? null')
   })
 
@@ -87,7 +94,10 @@ describe('Personal Home foundation', () => {
 
   it('shares the Pegasus shell across Home, Memory, History and Knowledge', () => {
     expect(shell).toContain('<PegasusHeader')
-    expect(chatShell).toContain('<PegasusHeader current="pegasus"')
+    expect(chatShell).toContain('<WorkspaceHome')
+    expect(workspace).toContain('href="/memory"')
+    expect(workspace).toContain('href="/knowledge"')
+    expect(workspace).toContain('href="/app/chat"')
     expect(chatShell).toContain('<PegasusHeader current="history"')
     expect(header).toContain("href: '/memory'")
     expect(header).toContain("href: '/knowledge'")
