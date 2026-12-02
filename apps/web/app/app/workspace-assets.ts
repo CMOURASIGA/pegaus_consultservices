@@ -11,3 +11,11 @@ export const AGENTS = [
 ] as const
 export type AgentId = typeof AGENTS[number]['id']
 export function isAgent(value: unknown): value is AgentId { return AGENTS.some(item => item.id === value) }
+
+// Local, individually rendered artwork. Enable only when all seven files are installed.
+export const HD_ART = process.env.NEXT_PUBLIC_PEGASUS_HD_ART === 'true'
+export const heroArtwork = HD_ART ? '/pegasus-art/hero.webp' : HERO
+export function agentArtwork(agent: string) {
+  const index = Math.max(0, AGENTS.findIndex(item => item.id === agent))
+  return HD_ART ? { backgroundImage: 'url(/pegasus-art/' + AGENTS[index].id + '.webp)', backgroundPosition: 'center', backgroundSize: 'cover' } : { backgroundImage: 'url(' + AGENT_STRIP + ')', backgroundPosition: (index * 20) + '% center' }
+}
