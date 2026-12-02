@@ -1,0 +1,39 @@
+name: Security dependency candidate
+on:
+  push:
+    branches: [feat/pegasus-multi-llm]
+    paths: ['.github/workflows/security-dependency-candidate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Resolve reviewed production patches without force
+        run: |
+          npm install --package-lock-only --ignore-scripts --save-exact --workspace @pegasus/web next@16.4.6 zod@4.6.7
+          npm install --package-lock-only --ignore-scripts --save-exact --workspace @pegasus/config zod@4.6.7
+          git diff --stat
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run security:audit
+      - run: npm run security:secrets
+      - name: Export candidate for review, never commit automatically
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-dependency-candidate
+          path: |
+            package-lock.json
+            apps/web/package.json
+            packages/config/package.json
