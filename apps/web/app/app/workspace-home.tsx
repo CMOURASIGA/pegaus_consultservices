@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { AGENTS, AGENT_STRIP, HERO, type AgentId } from './workspace-assets'
+import { AGENTS, HD_ART, heroArtwork, agentArtwork, type AgentId } from './workspace-assets'
 import { useModelCatalog, billingLabel } from './workspace-catalog'
 import type { ChatConversation } from '../../lib/chat/types'
 
@@ -28,8 +28,7 @@ export function WorkspaceIcon({name}: {name:string}) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name] ?? paths.layers}/></svg>
 }
 export function AgentAvatar({agent='core', className=''}: {agent?:string;className?:string}) {
-  const index = Math.max(0, AGENTS.findIndex(item => item.id === agent))
-  return <span aria-hidden="true" className={'pw-avatar '+className} style={{backgroundImage:'url('+AGENT_STRIP+')', backgroundPosition:(index*20)+'% center'}}/>
+  return <span aria-hidden="true" className={'pw-avatar '+(HD_ART?'pw-avatar-hd ':'')+className} style={agentArtwork(agent)}/>
 }
 function chatHref(agent:AgentId='core', model?:string) {
   const params = new URLSearchParams({agent})
@@ -90,7 +89,7 @@ export function WorkspaceHome({displayName, context, conversations, theme, onTog
       <div className="pw-content">
         {local?.content && !query ? <div className="pw-page">{local.content}</div> : view==='home' && !query ? <div className="pw-dashboard">
           <div className="pw-stack">
-            <section className="pw-hero"><div className="pw-hero-image" aria-hidden="true" style={{backgroundImage:'url('+HERO+')'}}/><div className="pw-hero-copy"><h1>Olá, {displayName.split(' ')[0]}!</h1><p>Seu assistente pessoal para conversar, planejar, analisar e desenvolver com diferentes modelos de IA.</p><form className="pw-home-command" action={local?"/local":"/app/chat"} method="get">{local && <input type="hidden" name="view" value="chat"/>}{conversationId && <input type="hidden" name="conversation" value={conversationId}/>}<input name="message" aria-label="Pergunte ao Pegasus" maxLength={4000} placeholder="Pergunte ou peça algo ao Pegasus..." required disabled={!online}/><button type="submit" disabled={!online}>Enviar</button></form><div className="pw-hero-actions"><Link href={linkTo(chatHref())}><WorkspaceIcon name="chat"/>Conversar</Link><Link href={linkTo(chatHref('builder'))}><WorkspaceIcon name="code"/>Desenvolver</Link><Link href={linkTo(chatHref('research'))}><WorkspaceIcon name="search"/>Pesquisar</Link><Link href={linkTo(chatHref('planner'))}><WorkspaceIcon name="check"/>Planejar</Link></div></div></section>
+            <section className="pw-hero"><div className={'pw-hero-image '+(HD_ART?'pw-hero-image-hd':'')} aria-hidden="true" style={{backgroundImage:'url('+heroArtwork+')'}}/><div className="pw-hero-copy"><h1>Olá, {displayName.split(' ')[0]}!</h1><p>Seu assistente pessoal para conversar, planejar, analisar e desenvolver com diferentes modelos de IA.</p><form className="pw-home-command" action={local?"/local":"/app/chat"} method="get">{local && <input type="hidden" name="view" value="chat"/>}{conversationId && <input type="hidden" name="conversation" value={conversationId}/>}<input name="message" aria-label="Pergunte ao Pegasus" maxLength={4000} placeholder="Pergunte ou peça algo ao Pegasus..." required disabled={!online}/><button type="submit" disabled={!online}>Enviar</button></form><div className="pw-hero-actions"><Link href={linkTo(chatHref())}><WorkspaceIcon name="chat"/>Conversar</Link><Link href={linkTo(chatHref('builder'))}><WorkspaceIcon name="code"/>Desenvolver</Link><Link href={linkTo(chatHref('research'))}><WorkspaceIcon name="search"/>Pesquisar</Link><Link href={linkTo(chatHref('planner'))}><WorkspaceIcon name="check"/>Planejar</Link></div></div></section>
             <section className="pw-panel"><div className="pw-heading"><h2><WorkspaceIcon name="agents"/>Agentes do Pegasus</h2><button className="pw-link" onClick={()=>go('agents')}>Ver agentes <WorkspaceIcon name="arrow"/></button></div>{agentCards}</section>
             <section className="pw-panel"><div className="pw-heading"><h2><WorkspaceIcon name="layers"/>Modelos de IA</h2><button className="pw-link" onClick={()=>go('models')}>Ver catálogo <WorkspaceIcon name="arrow"/></button></div>{modelCards}</section>
             <div className="pw-split"><section className="pw-panel"><div className="pw-heading"><h2>Conversas recentes</h2><Link className="pw-link" href={linkTo("/app/chat")}>Abrir histórico</Link></div>{conversations.slice(0,4).map(c=><Link className="pw-row" key={c.id} href={linkTo('/app/chat?conversation='+encodeURIComponent(c.id))}>{c.title || 'Conversa sem título'}<WorkspaceIcon name="arrow"/></Link>)}{!conversations.length && <p>Inicie sua primeira conversa.</p>}</section><section className="pw-panel"><div className="pw-heading"><h2>Ações rápidas</h2></div><div className="pw-quick"><Link href={linkTo(chatHref())}><WorkspaceIcon name="chat"/>Nova conversa</Link><Link href={linkTo(chatHref('builder'))}><WorkspaceIcon name="code"/>Analisar código</Link><Link href={linkTo("/knowledge")}><WorkspaceIcon name="folder"/>Documentos</Link><Link href={linkTo("/memory")}><WorkspaceIcon name="memory"/>Memória</Link><button onClick={()=>go('tasks')}><WorkspaceIcon name="check"/>Pendências</button><button onClick={()=>go('models')}><WorkspaceIcon name="layers"/>Escolher LLM</button></div></section></div>
