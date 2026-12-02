@@ -79,6 +79,18 @@ describe('Personal Home foundation', () => {
     expect(chatShell).not.toContain('booting ? null')
   })
 
+  it('supports an accessible compact sidebar without changing the mobile drawer', () => {
+    expect(workspace).toContain("localStorage.getItem('pegasus-sidebar-collapsed')")
+    expect(workspace).toContain("localStorage.setItem('pegasus-sidebar-collapsed',String(next))")
+    expect(workspace).toContain('aria-controls="pegasus-sidebar"')
+    expect(workspace).toContain('aria-expanded={!collapsed}')
+    expect(workspace).toContain('aria-label="Conversas"')
+    expect(workspace).toContain('setMobile(false);setSearch')
+    expect(workspaceStyles).toContain('.pw-shell.pw-collapsed{grid-template-columns:72px minmax(0,1fr)}')
+    expect(workspaceStyles).toContain('@media(min-width:761px)')
+    expect(workspaceStyles).toContain('.pw-shell .pw-desktop-toggle{display:none}')
+  })
+
   it('keeps assistant bubbles readable in dark History', () => {
     expect(styles).toContain('.chat-app-shell .chat-message.assistant p')
     expect(styles).toContain('background: var(--presence-surface-strong)')
