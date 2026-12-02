@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { AGENTS, HD_ART, heroArtwork, agentArtwork, type AgentId } from './workspace-assets'
 import { useModelCatalog, billingLabel } from './workspace-catalog'
@@ -21,6 +21,7 @@ const navigation: { id: View; label: string; icon: string }[] = [
   {id:'reports',label:'Relatórios',icon:'chart'}, {id:'settings',label:'Configurações',icon:'settings'},
 ]
 const paths: Record<string,string> = {
+  collapse:'M3 4h18v16H3z M9 4v16 M17 8l-4 4 4 4', expand:'M3 4h18v16H3z M9 4v16 M13 8l4 4-4 4', close:'M6 6l12 12 M18 6L6 18',
   home:'M3 10l9-7 9 7v10H3z M9 20v-7h6v7',chat:'M4 4h16v13H9l-5 4z',agents:'M4 8h16v12H4z M12 4v4 M8 13h1 M15 13h1 M9 17h6',
   layers:'M3 8l9-5 9 5-9 5z M3 13l9 5 9-5 M3 17l9 5 9-5',code:'M8 6l-6 6 6 6 M16 6l6 6-6 6 M14 4l-4 16',check:'M5 3h14v18H5z M8 12l3 3 5-6',memory:'M5 4h14v16H5z M9 8h6 M9 12h6 M9 16h4',folder:'M3 6h7l2 3h9v11H3z',link:'M10 8l2-2a4 4 0 016 6l-3 3 M14 16l-2 2a4 4 0 01-6-6l3-3 M9 15l6-6',shield:'M12 3l8 3v6c0 5-4 8-8 10-4-2-8-5-8-10V6z M8 12l3 3 5-6',chart:'M4 20h16 M6 16V9 M12 16V4 M18 16v-5',settings:'M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2 M16 12a4 4 0 11-8 0 4 4 0 018 0',mic:'M9 4a3 3 0 016 0v8a3 3 0 01-6 0z M5 11v1a7 7 0 0014 0v-1 M12 19v3 M8 22h8',menu:'M3 6h18 M3 12h18 M3 18h18',search:'M16 16l5 5 M18 10a8 8 0 11-16 0 8 8 0 0116 0',arrow:'M4 12h16 M14 6l6 6-6 6',sun:'M12 3v2 M12 19v2 M3 12h2 M19 12h2 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2 M16 12a4 4 0 11-8 0 4 4 0 018 0',
 }
@@ -50,6 +51,22 @@ export function WorkspaceHome({displayName, context, conversations, theme, onTog
     return '/local?'+params.toString()
   }
   const [mobile,setMobile]=useState(false)
+  const [collapsed,setCollapsed]=useState(false)
+  useEffect(()=>{
+    const frame=requestAnimationFrame(()=>{try{setCollapsed(window.localStorage.getItem('pegasus-sidebar-collapsed')==='true')}catch{/* Storage may be unavailable. */}})
+    return ()=>cancelAnimationFrame(frame)
+  },[])
+  function toggleSidebar(){
+    const next=!collapsed
+    setCollapsed(next)
+    try{window.localStorage.setItem('pegasus-sidebar-collapsed',String(next))}catch{/* Keep the in-memory preference. */}
+  }
+  useEffect(()=>{
+    if(!mobile)return
+    const close=(event:KeyboardEvent)=>{if(event.key==='Escape')setMobile(false)}
+    window.addEventListener('keydown',close)
+    return ()=>window.removeEventListener('keydown',close)
+  },[mobile])
   const [search,setSearch]=useState('')
   const {data,error,refresh}=useModelCatalog(local?.catalog)
   const models=data?.models ?? []
@@ -63,26 +80,26 @@ export function WorkspaceHome({displayName, context, conversations, theme, onTog
   const modelCards=<div className="pw-models">{visibleModels.map(m=><Link className="pw-model" key={m.id} href={linkTo(chatHref('core',m.id))}><WorkspaceIcon name="layers"/><strong>{m.id}</strong><small>{m.provider}</small><span className={'pw-tag '+(m.billing==='paid'?'warning':'')}>{billingLabel(m.billing)}</span></Link>)}{!visibleModels.length && <p>{error || (!data?'Consultando configuração...':query?'Nenhum modelo encontrado.':'Nenhum modelo autorizado. Configure o gateway no servidor.')}</p>}</div>
   const usage=<><div className="pw-number">{data?.usage && data.usage.responses>0 ? data.usage.tokens.toLocaleString('pt-BR') : '—'} <small>tokens medidos</small></div><p>{data?.usage ? data.usage.responses+' respostas com medição no mês UTC. '+data.usage.unknown+' sem medição.' : 'Consumo ainda não consultado.'}</p><p className="pw-muted">Cotas externas e chamadas auxiliares não incluídas. {data?.usage?.truncated?'Amostra limitada a 1.000 respostas.':''}</p>{data?.usage?.byModel.map(item=><div className="pw-row" key={item.model}><span>{item.model}</span><b>{item.tokens.toLocaleString('pt-BR')}</b></div>)}</>
   const taskRows=context.taskError?<p>Não foi possível carregar as tarefas.</p>:context.tasks.length?context.tasks.map(t=><div className="pw-row" key={t.id}><div><b>{t.title}</b><small>{t.detail}</small></div><span className="pw-tag">{t.label}</span></div>):<p>Nenhuma tarefa aberta registrada.</p>
-  return <div className={'pw-shell '+(theme==='dark'?'pw-dark':'')}>
+  return <div className={'pw-shell '+(theme==='dark'?'pw-dark ':'')+(collapsed?'pw-collapsed':'')}>
     {mobile && <button className="pw-scrim" aria-label="Fechar menu" onClick={()=>setMobile(false)}/>}
-    <aside className={'pw-sidebar '+(mobile?'open':'')}>
-      <div className="pw-brand"><span className="pw-logo" role="img" aria-label="Consult Services"/><small>Consult Services Tecnologia</small></div>
-      <div className="pw-product"><strong>Pegasus</strong><small>Seu workspace de IA</small></div>
+    <aside id="pegasus-sidebar" className={'pw-sidebar '+(mobile?'open':'')}>
+      <div className="pw-brand"><span className="pw-brand-compact" aria-hidden="true">CS</span><span className="pw-logo" role="img" aria-label="Consult Services"/><small>Consult Services Tecnologia</small></div>
+      <div className="pw-product"><strong>Pegasus</strong><small>Seu workspace de IA</small></div><button type="button" className="pw-drawer-close" aria-label="Fechar menu" onClick={()=>setMobile(false)}><WorkspaceIcon name="close"/></button>
       <nav aria-label="Workspace">
-        <button className={view==='home'?'selected':''} onClick={()=>go('home')}><WorkspaceIcon name="home"/>Início</button>
-        <Link className={view==='chat'?'selected':''} href={linkTo("/app/chat")}><WorkspaceIcon name="chat"/>Conversas</Link>
-        {navigation.slice(1,4).map(n=><button key={n.id} className={view===n.id?'selected':''} onClick={()=>go(n.id)}><WorkspaceIcon name={n.icon}/>{n.label}</button>)}
-        <Link className={view==='memory'?'selected':''} href={linkTo("/memory")}><WorkspaceIcon name="memory"/>Memória</Link>
-        <button className={view==='tasks'?'selected':''} onClick={()=>go('tasks')}><WorkspaceIcon name="check"/>Tarefas</button>
-        <Link className={view==='files'?'selected':''} href={linkTo("/knowledge")}><WorkspaceIcon name="folder"/>Arquivos</Link>
-        <button className={view==='integrations'?'selected':''} onClick={()=>go('integrations')}><WorkspaceIcon name="link"/>Integrações</button>
-        <Link className={view==='security'?'selected':''} href={linkTo("/security/mfa")}><WorkspaceIcon name="shield"/>Segurança</Link>
-        {navigation.slice(-2).map(n=><button key={n.id} className={view===n.id?'selected':''} onClick={()=>go(n.id)}><WorkspaceIcon name={n.icon}/>{n.label}</button>)}
+        <button className={view==='home'?'selected':''} aria-label="Início" title="Início" aria-current={view==='home'?'page':undefined} onClick={()=>go('home')}><WorkspaceIcon name="home"/><span className="pw-nav-label">Início</span></button>
+        <Link className={view==='chat'?'selected':''} href={linkTo("/app/chat")} aria-label="Conversas" title="Conversas" aria-current={view==='chat'?'page':undefined} onClick={()=>{setMobile(false);setSearch('')}}><WorkspaceIcon name="chat"/><span className="pw-nav-label">Conversas</span></Link>
+        {navigation.slice(1,4).map(n=><button key={n.id} className={view===n.id?'selected':''} aria-label={n.label} title={n.label} aria-current={view===n.id?'page':undefined} onClick={()=>go(n.id)}><WorkspaceIcon name={n.icon}/><span className="pw-nav-label">{n.label}</span></button>)}
+        <Link className={view==='memory'?'selected':''} href={linkTo("/memory")} aria-label="Memória" title="Memória" aria-current={view==='memory'?'page':undefined} onClick={()=>{setMobile(false);setSearch('')}}><WorkspaceIcon name="memory"/><span className="pw-nav-label">Memória</span></Link>
+        <button className={view==='tasks'?'selected':''} aria-label="Tarefas" title="Tarefas" aria-current={view==='tasks'?'page':undefined} onClick={()=>go('tasks')}><WorkspaceIcon name="check"/><span className="pw-nav-label">Tarefas</span></button>
+        <Link className={view==='files'?'selected':''} href={linkTo("/knowledge")} aria-label="Arquivos" title="Arquivos" aria-current={view==='files'?'page':undefined} onClick={()=>{setMobile(false);setSearch('')}}><WorkspaceIcon name="folder"/><span className="pw-nav-label">Arquivos</span></Link>
+        <button className={view==='integrations'?'selected':''} aria-label="Integrações" title="Integrações" aria-current={view==='integrations'?'page':undefined} onClick={()=>go('integrations')}><WorkspaceIcon name="link"/><span className="pw-nav-label">Integrações</span></button>
+        <Link className={view==='security'?'selected':''} href={linkTo("/security/mfa")} aria-label="Segurança" title="Segurança" aria-current={view==='security'?'page':undefined} onClick={()=>{setMobile(false);setSearch('')}}><WorkspaceIcon name="shield"/><span className="pw-nav-label">Segurança</span></Link>
+        {navigation.slice(-2).map(n=><button key={n.id} className={view===n.id?'selected':''} aria-label={n.label} title={n.label} aria-current={view===n.id?'page':undefined} onClick={()=>go(n.id)}><WorkspaceIcon name={n.icon}/><span className="pw-nav-label">{n.label}</span></button>)}
       </nav>
       <div className="pw-profile"><AgentAvatar/><div><b>{displayName}</b><small>{local?'LocalStorage · teste':'Workspace pessoal'}</small></div></div>
     </aside>
     <main className="pw-main">
-      <header className="pw-top"><button className="pw-mobile" aria-label="Abrir menu" onClick={()=>setMobile(true)}><WorkspaceIcon name="menu"/></button><div className="pw-title"><b>Pegasus</b><small>by Consult Services</small></div>
+      <header className="pw-top"><button type="button" className="pw-desktop-toggle" aria-controls="pegasus-sidebar" aria-expanded={!collapsed} aria-label={collapsed?'Expandir menu':'Recolher menu'} title={collapsed?'Expandir menu':'Recolher menu'} onClick={toggleSidebar}><WorkspaceIcon name={collapsed?'expand':'collapse'}/></button><button className="pw-mobile" aria-controls="pegasus-sidebar" aria-expanded={mobile} aria-label="Abrir menu" onClick={()=>setMobile(true)}><WorkspaceIcon name="menu"/></button><div className="pw-title"><b>Pegasus</b><small>by Consult Services</small></div>
         <label className="pw-search"><WorkspaceIcon name="search"/><input aria-label="Buscar agentes e modelos" placeholder="Buscar agentes e modelos..." value={search} onChange={e=>setSearch(e.target.value)}/></label>
         <button aria-label="Alternar tema" onClick={onToggleTheme}><WorkspaceIcon name="sun"/></button>{local?<span className="pw-tag warning">Modo local · sem login</span>:<form action="/auth/logout" method="post"><button type="submit">Sair</button></form>}
       </header>
