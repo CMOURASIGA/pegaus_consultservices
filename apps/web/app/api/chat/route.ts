@@ -20,6 +20,7 @@ export const runtime = 'nodejs'
 const bodySchema = z.object({
   conversationId: z.uuid().optional(),
   content: z.string().trim().min(1).max(12_000),
+  agent: z.enum(['core','research','planner','builder','reviewer','guard']).optional(),
   selectedModel: z.string().trim().min(1).max(200).optional(),
   timeZone: z.string().trim().min(1).max(100).optional(),
 })
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
     const identity = await getVerifiedIdentity()
     const isMultipart = request.headers.get('content-type')?.includes('multipart/form-data') ?? false
     const form = isMultipart ? await request.formData().catch(() => null) : null
-    const raw = form ? { conversationId: form.get('conversationId') || undefined, content: form.get('content'), timeZone: form.get('timeZone') || undefined, selectedModel: form.get('selectedModel') || undefined } : await request.json().catch(() => null)
+    const raw = form ? { conversationId: form.get('conversationId') || undefined, content: form.get('content'), timeZone: form.get('timeZone') || undefined, selectedModel: form.get('selectedModel') || undefined, agent: form.get('agent') || undefined } : await request.json().catch(() => null)
     const parsed = bodySchema.safeParse(raw)
     if (!parsed.success) return NextResponse.json({ error: { code: 'INVALID_MESSAGE', message: 'Revise a mensagem e tente novamente.' } }, { status: 400 })
     validateModelSelection(parsed.data.selectedModel)
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
     const context = new ContextEngine(memoryStore, undefined, { record(metrics) { logger.info('context.assembled', metrics) } }, knowledge, new SupabaseConversationContextSource(identity.supabase))
     const runtime = createConfiguredChatCore(applicationTimeContext(context, resolveTimeZone(parsed.data.timeZone)), parsed.data.selectedModel)
     const service = new ChatService(new SupabaseChatStore(identity.supabase), runtime.core, new MemoryCurator(memoryStore), runtime.allowPaidModels, createCapabilityRouting())
-    const result = await service.send({ actorId: identity.claims.sub!, content: parsed.data.content, conversationId: parsed.data.conversationId, attachments, timeZone: resolveTimeZone(parsed.data.timeZone), signal: request.signal })
+    const result = await service.send({ actorId: identity.claims.sub!, content: parsed.data.content, conversationId: parsed.data.conversationId, attachments, agent: parsed.data.agent, timeZone: resolveTimeZone(parsed.data.timeZone), signal: request.signal })
     if (attachments.length) await identity.supabase.from('documents').update({ metadata: { source: 'chat', external_content_trust: 'untrusted', conversation_id: result.conversation.id, message_id: result.userMessage.id } }).eq('owner_id', identity.claims.sub!).in('id', attachments.map((item) => item.id))
     return NextResponse.json(result, { status: parsed.data.conversationId ? 200 : 201, headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
